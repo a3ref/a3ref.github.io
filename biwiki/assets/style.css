@@ -250,6 +250,16 @@ pre.code code { background: none; padding: 0; border: 0; font-size: inherit; lin
 .code-wrap { position: relative; }
 .code-wrap:hover .copy, .copy:focus-visible { opacity: 1; }
 @media (hover: none) { .copy { opacity: 1; } }
+/* the link icon site.js adds to every heading listed under "On this page": shown on hover and focus, always on
+   touch screens; a click copies the section's address */
+/* doubled class: outweighs ".group-names h2 a" further down */
+a.h-link.h-link { display: inline-flex; align-items: center; gap: .3rem; margin-left: .35rem;
+  padding: .15rem; vertical-align: middle; color: var(--muted); border-radius: 4px; text-decoration: none; opacity: 0;
+  font: 500 .78rem/1 var(--f-text); letter-spacing: normal; }
+:is(h2, h3, h4, h5, h6):hover > a.h-link, a.h-link.h-link:focus-visible, a.h-link.h-link-done { opacity: 1; }
+a.h-link.h-link:hover, a.h-link.h-link-done { color: var(--accent); }
+a.h-link.h-link-done::after { content: "Copied"; }
+@media (hover: none) { a.h-link.h-link { opacity: 1; } }
 
 .t-cmd { color: var(--accent); text-decoration: none; }
 .t-fn { color: var(--indfor); text-decoration: none; }

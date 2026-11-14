@@ -16,7 +16,8 @@
       index = (window.BIWIKI_INDEX || []).map(function (e) {
         var n = e[0].toLowerCase();
         return { name: e[0], kind: e[1], path: e[2], sum: e[3], op: e[4] || "", hash: e[5] || "", group: e[6] || "",
-          n: n, short: n.replace(/^[a-z0-9]+_fnc_/, ""), s: e[3].toLowerCase() };
+          // "x" finds the magic variable _x
+          n: n, short: e[1] === "v" ? n.replace(/^_/, "") : n.replace(/^[a-z0-9]+_fnc_/, ""), s: e[3].toLowerCase() };
       });
       loading.splice(0).forEach(function (f) { f(); });
     };
@@ -32,8 +33,8 @@
       else if (e.short.indexOf(q) === 0) sc = 1.5 + e.n.length / 1000;
       else if ((at = e.n.indexOf(q)) > -1) sc = 2 + at / 100;
       else if (words.length && words.every(function (w) { return e.n.indexOf(w) > -1 || e.s.indexOf(w) > -1; })) sc = e.s.indexOf(q) > -1 ? 4 : 5;
-      // an event handler (a section of a topic page) follows the command or function of the same rank
-      if (sc > 0 && e.kind === "e") sc += 0.4;
+      // an event handler or magic variable (a section of a topic page) follows the command or function of the same rank
+      if (sc > 0 && (e.kind === "e" || e.kind === "v")) sc += 0.4;
       if (sc >= 0) out.push([sc, e]);
     }
     out.sort(function (a, b) { return a[0] - b[0] || a[1].n.length - b[1].n.length; });
@@ -41,7 +42,7 @@
   }
 
   function href(e) { return root + e.path + ".html" + (e.hash ? "#" + e.hash : ""); }
-  var KIND = { f: "function", t: "topic" };
+  var KIND = { f: "function", t: "topic", v: "magic variable" };
 
   function esc(s) { return s.replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
@@ -118,6 +119,48 @@
       });
       wrap.appendChild(b);
     })(pres[i]);
+  }
+
+  /* ---- section links: a heading listed under "On this page" shows a link icon on hover or focus ---- */
+
+  // The icon is a link to the heading's #anchor; a click copies the page's address with that anchor and puts it in
+  // the address bar without jumping. Without the clipboard API the link is simply followed, so the address bar has it.
+  var SVG = "http://www.w3.org/2000/svg";
+  function linkIcon() {
+    var svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("viewBox", "0 0 16 16"); svg.setAttribute("width", "16"); svg.setAttribute("height", "16");
+    svg.setAttribute("aria-hidden", "true"); svg.setAttribute("focusable", "false");
+    var p = document.createElementNS(SVG, "path");
+    p.setAttribute("d", "M6.6 9.4a3 3 0 0 0 4.2 0l2.3-2.3a3 3 0 0 0-4.2-4.2l-1 1M9.4 6.6a3 3 0 0 0-4.2 0L2.9 8.9a3 3 0 0 0 4.2 4.2l1-1");
+    p.setAttribute("fill", "none"); p.setAttribute("stroke", "currentColor"); p.setAttribute("stroke-width", "1.6");
+    p.setAttribute("stroke-linecap", "round"); p.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(p);
+    return svg;
+  }
+  var LABEL = "Copy link to this section";
+  function copyLink(ev) {
+    var a = this, hash = a.getAttribute("href");
+    if (!navigator.clipboard) return;
+    ev.preventDefault();
+    navigator.clipboard.writeText(location.href.split("#")[0] + hash).then(function () {
+      history.replaceState(history.state, "", hash);
+      a.classList.add("h-link-done"); a.setAttribute("aria-label", "Link copied"); a.title = "Link copied";
+      clearTimeout(a.doneTimer);
+      a.doneTimer = setTimeout(function () {
+        a.classList.remove("h-link-done"); a.setAttribute("aria-label", LABEL); a.title = LABEL;
+      }, 1600);
+    }, function () { location.hash = hash; });
+  }
+  var tocLinks = document.querySelectorAll('.toc a[href^="#"]');
+  for (i = 0; i < tocLinks.length; i++) {
+    var hash = tocLinks[i].getAttribute("href"), h = document.getElementById(decodeURIComponent(hash.slice(1)));
+    if (!h || !/^H[2-6]$/.test(h.tagName) || h.querySelector(".h-link")) continue;
+    var a = document.createElement("a");
+    a.className = "h-link"; a.href = hash; a.title = LABEL;
+    a.setAttribute("aria-label", LABEL);
+    a.appendChild(linkIcon());
+    a.addEventListener("click", copyLink);
+    h.appendChild(a);
   }
 })();
 
