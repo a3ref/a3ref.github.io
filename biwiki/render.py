@@ -1,6 +1,7 @@
 """Write the mirror: per-page Markdown + JSON + HTML, combined JSON dumps, and the entry points for agents."""
 from __future__ import annotations
 
+import html
 import json
 import re
 import shutil
@@ -395,6 +396,7 @@ def build(raw_dir: Path, out_dir: Path, kinds: list[str] | None = None, dataset:
     search: list[list] = []
     index: list[dict] = []
     events: dict[str, list[dict]] = {}  # topic title -> its event handlers (EVENT_PAGES)
+    variables: list[dict] = []  # the magic variables (MAGIC_VARIABLES_PAGE)
 
     for kind in kinds:
         target = out_dir / kind
@@ -443,6 +445,8 @@ def build(raw_dir: Path, out_dir: Path, kinds: list[str] | None = None, dataset:
             index.append(_index_entry(rec, kind, s, short))
             if kind == "topics" and rec["title"] in EVENT_PAGES:
                 events[rec["title"]] = event_entries(rec, s)
+            if kind == "topics" and rec["title"] == MAGIC_VARIABLES_PAGE:
+                variables = variable_entries(rec, s)
 
         (target / "index.md").write_text(_kind_index(kind, records[kind], slugs), encoding="utf-8")
         site.kind_index(kind, records[kind], slugs, summaries)
@@ -468,6 +472,11 @@ def build(raw_dir: Path, out_dir: Path, kinds: list[str] | None = None, dataset:
             for e in events[rec["title"]]:
                 if e["anchor"] not in ids:
                     e["anchor"] = heading_id(e["section"])
+        if rec["title"] == MAGIC_VARIABLES_PAGE:
+            for v in variables:
+                v["anchor"] = section_anchor(doc, v["section"]) or heading_id(v["section"])
+    for v in sorted(variables, key=lambda v: v["name"].lower()):
+        search.append([v["name"], "v", v["html"].removesuffix(".html"), _short(v["summary"], 110), "", v["anchor"]])
     event_list = sorted((e for found in events.values() for e in found),
                         key=lambda e: (e["name"].lower(), e["page"], e["section"]))
     for title, name in unlisted_events(event_list, [r for r in records.get("topics", []) if r["title"] in events]):
@@ -656,6 +665,37 @@ def event_summary(md: str) -> str:
     md = re.sub(r"(?ms)^[ \t]*(`{3,})[^\n]*\n.*?^[ \t]*\1`*[ \t]*$", "", _ICON_LINE.sub("", md.lstrip()))  # as summary
     prose = [b for b in md.split("\n\n") if not b.lstrip().startswith(("-", "|"))]
     return summary("\n\n".join(prose))
+
+
+MAGIC_VARIABLES_PAGE = "Magic Variables"  # one variable per heading: "_x", "_y (Arma 3 v2.02)", "thisList"
+_VARIABLE_HEADING = re.compile(r"(_?[A-Za-z][A-Za-z0-9_]*)((?: \([^()]*\))*)")
+
+
+def variable_entries(rec: dict, s: str) -> list[dict]:
+    """The magic variables of MAGIC_VARIABLES_PAGE, for search: name, section heading and summary. ``anchor`` is
+    filled in by ``build`` from the page's HTML (section_anchor): the wiki's short anchors ("x" for "_x") are not
+    derivable from the heading alone."""
+    out = []
+    for sec in rec["sections"]:
+        m = _VARIABLE_HEADING.fullmatch(sec["heading"] or "")
+        if m:
+            out.append({"name": m.group(1), "section": sec["heading"], "html": f"topics/{s}.html", "anchor": "",
+                        "summary": summary(sec["markdown"])})
+    return out
+
+
+_HEADING = re.compile(r'<h[2-6] id="([^"]*)"[^>]*>(?:<span id="([^"]*)"></span>)?(.*?)</h[2-6]>', re.S)
+
+
+def section_anchor(doc: str, section: str) -> str:
+    """The #anchor of the heading reading ``section`` in an HTML page: the wiki's short anchor right inside it
+    ("x" for "_x (Arma 3 v2.02)") or else the heading's own id; "" if no heading reads so. A short anchor the wiki
+    numbered ("this-2", as "_this" took "this") is passed over for the heading's id."""
+    for m in _HEADING.finditer(doc):
+        if html.unescape(re.sub(r"<[^>]+>", "", m.group(3))).strip() == section:
+            short = m.group(2)
+            return short if short and not re.search(r"-\d+$", short) else m.group(1)
+    return ""
 
 
 def _fix_references(rec: dict, pages: Pages) -> None:

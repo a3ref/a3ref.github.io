@@ -10,7 +10,8 @@ from biwiki.fetch import TEMPLATES, load_cache
 from biwiki.markdown import LinkResolver
 from biwiki.parse import parse_page, split_param, syntax_form
 from biwiki.portrender import PortContext, PortRenderer
-from biwiki.render import event_entries, unlisted_events, page_markdown, page_slug, slug, summary, topic_group
+from biwiki.render import (event_entries, page_markdown, page_slug, section_anchor, slug, summary, topic_group,
+                           unlisted_events, variable_entries)
 from biwiki.report import leftover_markup, load_known, position, save_known
 from biwiki.site import ANCHOR, Site, _description, _place_anchors, _toc, heading_id
 from biwiki.wikitext import wiki_anchor
@@ -739,6 +740,29 @@ class EventEntriesTest(unittest.TestCase):
         self.assertEqual([(e["name"], e["anchor"], e["arma3_since"]) for e in event_entries(mission, "M")],
                          [("PlayerDisconnected", "playerdisconnected", "1.58")])
         self.assertEqual(event_entries({"title": "Position", "sections": [self.sec("Format", 4)]}, "Position"), [])
+
+    def test_magic_variables(self):
+        rec = {"title": "Magic Variables", "sections": [
+            self.sec(None, 1, "Magic variables are ..."),
+            self.sec("_this", 4, "Used to make the arguments of a script call visible."),
+            self.sec("_y (Arma 3 v2.02)", 4, "Iterating over a HashMap."),
+            self.sec("_time", 4, "> [!WARNING]\n> SQS only.\n\nThe time elapsed since the script started running."),
+            self.sec("this", 4, "- **Triggers:** The trigger's condition."),
+        ]}
+        got = variable_entries(rec, "Magic_Variables")
+        self.assertEqual([(v["name"], v["summary"]) for v in got], [
+            ("_this", "Used to make the arguments of a script call visible."),
+            ("_y", "Iterating over a HashMap."),
+            ("_time", "The time elapsed since the script started running."),
+            ("this", "Triggers: The trigger's condition."),
+        ])
+        self.assertEqual(got[1]["html"], "topics/Magic_Variables.html")
+
+    def test_section_anchor(self):
+        doc = ('<h2 id="v-this">_this</h2><h2 id="v-y-arma-3-v2-02"><span id="y"></span>_y '
+               '<span class="v">(Arma 3 v2.02)</span></h2><h2 id="this"><span id="this-2"></span>this</h2>')
+        self.assertEqual([section_anchor(doc, s) for s in ("_this", "_y (Arma 3 v2.02)", "this", "_x")],
+                         ["v-this", "y", "this", ""])
 
     def test_unlisted_events(self):
         events = [{"name": "Local"}, {"name": "onButtonClick"}, {"name": "Draw3D"}]
