@@ -3,7 +3,7 @@
 The a3ref MCP server gives Claude Code, Codex, Antigravity, OpenCode, Cursor, VS Code and any other
 [MCP](https://modelcontextprotocol.io) client the complete Arma 3 scripting reference, mirrored daily from the
 Bohemia Interactive Community Wiki, and checks SQF for the mistakes language models make most: made-up commands,
-missing operands, unknown functions and deprecated commands.
+missing operands, `else if` and other statements that cannot parse, unknown functions and deprecated commands.
 
 It is free and open source (MIT), needs no account or API key, and runs on Windows, macOS and Linux. It covers
 every scripting command, every `BIS_fnc_*` function and the core concept pages: data types, locality, the
@@ -16,7 +16,7 @@ scheduler, event handlers.
 | `search` | Find commands, functions, event handlers and topics by name, partial name, operator symbol (`>>`, `!=`) or by what they do ("delete vehicle") |
 | `get` | Read a page: syntax, typed parameters, return value, locality, examples, community notes. Any spelling works (`SETPOS`, `spawnGroup`, `bis fnc spawngroup`); an event handler's name (`AnimStateChanged`, `Draw3D`, `onLoad`) returns its section; `section` returns one part of a long topic |
 | `list_group` | Everything in a command or function group ("Multiplayer", "Object Manipulation", ...) |
-| `lint_sqf` | Check SQF: made-up commands, commands used without their left operand or argument, unknown `BIS_fnc_*` functions, deprecated or broken commands, diagnostic-build-only commands, `format` strings missing values, unknown event handler names |
+| `lint_sqf` | Check SQF: made-up commands, commands used without their left operand or argument, unknown `BIS_fnc_*` functions, deprecated or broken commands, diagnostic-build-only commands, `format` strings missing values, unknown event handler names, statements that cannot parse (`else if`, `if`/`while`/`for` without `then`/`do`, `then`/`exitWith` without `if`, a missing `;`, `+=`, `++`, `===`, `?:`), `null` used as a value |
 | `recent_changes` | What changed on the wiki recently |
 
 What `lint_sqf` reports:
@@ -29,8 +29,10 @@ Checked 3 lines: 2 errors, 1 warnings, 0 notes.
 3:4 warning: ctrlSetEventHandler is deprecated. Use ctrlAddEventHandler instead.
 ```
 
-The linter only reports what cannot be valid SQF, so it stays quiet on correct code. Run over the 5,500 SQF
-examples on the wiki, it reports 23 errors, nearly all of them config or prose pasted into code blocks.
+The linter only reports what cannot be valid SQF, so it stays quiet on correct code. Run over the 3,467 SQF
+files of CBA_A3 and ACE3, it reports one error (a `BIS_fnc_` name that is a variable, not a function); over the
+5,500 SQF examples on the wiki, it reports 55, nearly all of them old SQS code, placeholders or config pasted into
+code blocks.
 
 ## Install
 
