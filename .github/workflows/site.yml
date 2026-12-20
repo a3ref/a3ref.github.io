@@ -2,7 +2,8 @@
 # Runs on every push here, and every hour, deploying only if the data changed: the site follows a data sync
 # (scheduled or run by hand) within the hour, as a3ref/data cannot start this workflow without a token.
 # Scheduled runs are best-effort on GitHub (they can be delayed or dropped); the check costs seconds.
-# The watchdog (every 6 hours) fails, and GitHub emails, when the data sync has not run for more than 26 hours.
+# The watchdog (every 6 hours) fails, and GitHub emails, when neither the GitHub sync workflow nor the local
+# sync task (its "heartbeat" ref) has reported a successful sync for more than 26 hours.
 name: Deploy site
 
 on:
@@ -25,11 +26,21 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          last=$(gh api "repos/a3ref/data/actions/workflows/sync.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].created_at')
-          age=$(( ($(date +%s) - $(date -d "$last" +%s)) / 3600 ))
-          echo "last successful data sync: $last ($age hours ago)"
-          if [ "$age" -gt 26 ]; then
-            echo "::error title=Data sync is late::The last successful sync in a3ref/data ran $age hours ago. Check its Actions tab, or run it by hand."
+          # The sync runs either as a3ref/data's GitHub workflow or as a local task (the wiki's Cloudflare
+          # challenge blocks GitHub-hosted runner IPs), so accept the newer of two liveness signals: the last
+          # successful sync.yml run, and the "heartbeat" ref the local task force-pushes on every run.
+          run_ts=$(gh api "repos/a3ref/data/actions/workflows/sync.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].created_at // empty')
+          hb_ts=$(gh api "repos/a3ref/data/commits/heartbeat" --jq '.commit.committer.date' 2>/dev/null || true)
+          now=$(date +%s); newest=0
+          for ts in "$run_ts" "$hb_ts"; do
+            [ -n "$ts" ] || continue
+            s=$(date -d "$ts" +%s)
+            [ "$s" -gt "$newest" ] && newest=$s
+          done
+          age=$(( (now - newest) / 3600 ))
+          echo "last successful sync run: ${run_ts:-none}; local heartbeat: ${hb_ts:-none}; newest ${age}h ago"
+          if [ "$newest" -eq 0 ] || [ "$age" -gt 26 ]; then
+            echo "::error title=Data sync is late::The last sync (GitHub run or local heartbeat) was $age hours ago. Check a3ref/data's Actions tab or the local sync task."
             exit 1
           fi
 
