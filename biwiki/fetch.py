@@ -99,12 +99,21 @@ class WikiSession:
         try:
             await self.page.wait_for_selector("#mw-content-text", timeout=120_000)
         except Exception:
+            # What the browser is stuck on (a challenge, a block page with its Ray ID, an error) tells why.
+            state = await self._page_state()
             await self.__aexit__()
             raise RuntimeError(
-                "Cloudflare check was not passed within 2 minutes. Run without --hidden and, "
-                "if a checkbox appears in the Chrome window, click it."
+                f"Cloudflare check was not passed within 2 minutes; the page shows {state}. On a desktop, "
+                "run without --hidden and, if a checkbox appears in the Chrome window, click it."
             ) from None
         return self
+
+    async def _page_state(self) -> str:
+        try:
+            text = " ".join((await self.page.inner_text("body")).split())
+            return f"title {await self.page.title()!r} at {self.page.url}: {text[:300]!r}"
+        except Exception as e:
+            return f"nothing readable ({e})"
 
     async def __aexit__(self, *exc):
         await self._ctx.close()
