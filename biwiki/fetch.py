@@ -61,12 +61,19 @@ _TS = "%Y-%m-%dT%H:%M:%SZ"
 TEMPLATES = "templates.json"
 
 _FETCH_JS = """async (params) => {
-    for (let attempt = 0; attempt < 5; attempt++) {
-        const r = await fetch('%s?' + new URLSearchParams(params));
-        if (r.ok && (r.headers.get('content-type') || '').includes('json')) return await r.json();
+    // Cloudflare occasionally re-challenges an XHR with an HTML interstitial (not JSON); retry with a
+    // growing backoff and, if it never clears, report the last status/body so the cause is visible.
+    let last = 'no attempt';
+    for (let attempt = 0; attempt < 8; attempt++) {
+        try {
+            const r = await fetch('%s?' + new URLSearchParams(params));
+            const ct = r.headers.get('content-type') || '';
+            if (r.ok && ct.includes('json')) return await r.json();
+            last = 'HTTP ' + r.status + ' ' + (ct || 'no content-type') + ': ' + (await r.text()).slice(0, 150);
+        } catch (e) { last = 'fetch threw: ' + e; }
         await new Promise(res => setTimeout(res, 2000 * (attempt + 1)));
     }
-    throw new Error('API request failed: ' + JSON.stringify(params));
+    throw new Error('API request failed after 8 tries (' + last + '): ' + JSON.stringify(params));
 }""" % API
 
 
