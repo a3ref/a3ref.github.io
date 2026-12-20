@@ -2,8 +2,8 @@
 # Runs on every push here, and every hour, deploying only if the data changed: the site follows a data sync
 # (scheduled or run by hand) within the hour, as a3ref/data cannot start this workflow without a token.
 # Scheduled runs are best-effort on GitHub (they can be delayed or dropped); the check costs seconds.
-# The watchdog (every 6 hours) fails, and GitHub emails, when neither the GitHub sync workflow nor the local
-# sync task (its "heartbeat" ref) has reported a successful sync for more than 26 hours.
+# The watchdog (every 6 hours) fails, and GitHub emails, when no data sync has succeeded for more than 26 hours:
+# neither a3ref/data's workflow nor the local sync task (its "local-sync" commit status on a3ref/data).
 name: Deploy site
 
 on:
@@ -26,21 +26,27 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The sync runs either as a3ref/data's GitHub workflow or as a local task (the wiki's Cloudflare
-          # challenge blocks GitHub-hosted runner IPs), so accept the newer of two liveness signals: the last
-          # successful sync.yml run, and the "heartbeat" ref the local task force-pushes on every run.
-          run_ts=$(gh api "repos/a3ref/data/actions/workflows/sync.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].created_at // empty')
-          hb_ts=$(gh api "repos/a3ref/data/commits/heartbeat" --jq '.commit.committer.date' 2>/dev/null || true)
-          now=$(date +%s); newest=0
-          for ts in "$run_ts" "$hb_ts"; do
-            [ -n "$ts" ] || continue
-            s=$(date -d "$ts" +%s)
-            [ "$s" -gt "$newest" ] && newest=$s
+          # The sync runs as a3ref/data's workflow or, since GitHub-hosted runners stopped passing the wiki's
+          # Cloudflare challenge (2026-12-18), as a local task that sets a "local-sync" commit status on
+          # a3ref/data's main. The newer of the last successful workflow run and the last successful local sync counts.
+          # gh api prints an error's body on stdout: a failed call yields nothing, and only timestamps are kept.
+          api() { local out; if out=$(gh api "$@" 2>/dev/null); then printf '%s\n' "$out"; fi; }
+          stamp() { local out; out=$(api "$@"); if [[ $out =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T ]]; then echo "$out"; fi; }
+          run_ts=$(stamp "repos/a3ref/data/actions/workflows/sync.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].created_at // empty')
+          # the newest commit of main with a successful local-sync status (a commit pushed by hand has none)
+          local_ts=
+          for sha in $(api "repos/a3ref/data/commits?sha=main&per_page=10" --jq '.[].sha'); do
+            local_ts=$(stamp "repos/a3ref/data/commits/$sha/statuses?per_page=100" --jq '[.[] | select(.context == "local-sync" and .state == "success")][0].updated_at // empty')
+            if [ -n "$local_ts" ]; then break; fi
           done
-          age=$(( (now - newest) / 3600 ))
-          echo "last successful sync run: ${run_ts:-none}; local heartbeat: ${hb_ts:-none}; newest ${age}h ago"
-          if [ "$newest" -eq 0 ] || [ "$age" -gt 26 ]; then
-            echo "::error title=Data sync is late::The last sync (GitHub run or local heartbeat) was $age hours ago. Check a3ref/data's Actions tab or the local sync task."
+          echo "last successful sync run: ${run_ts:-none}; last successful local sync: ${local_ts:-none}"
+          newest=0
+          for ts in "$run_ts" "$local_ts"; do
+            if [ -n "$ts" ] && [ "$(date -d "$ts" +%s)" -gt "$newest" ]; then newest=$(date -d "$ts" +%s); fi
+          done
+          if [ "$newest" -eq 0 ] || [ $(( $(date +%s) - newest )) -gt $(( 26 * 3600 )) ]; then
+            last=$(api "repos/a3ref/data/commits/main/status" --jq '([.statuses[] | select(.context == "local-sync")][0] // empty) | "\(.state): \(.description)"')
+            echo "::error title=Data sync is late::No data sync succeeded in the last 26 hours (a3ref/data's workflow or the local task). Latest local-sync status: ${last:-none}."
             exit 1
           fi
 

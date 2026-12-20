@@ -67,13 +67,13 @@ git clone https://github.com/a3ref/data data  # needed by build and feed
 | the link icon on headings listed under "On this page" (copies the section's address) | `biwiki/assets/site.js` (section links), `biwiki/assets/style.css` (`.h-link`) |
 | HTML pages, CSP, SEO metadata, structured data | `biwiki/site.py`; styles and scripts in `biwiki/assets/` |
 | the site's own pages (`mcp.html`, the MCP server's install guide, also published as `mcp.md`) | Markdown in `biwiki/pages/`, rendered by `Site.mcp`; keep it in step with a3ref/mcp's README |
-| which pages are mirrored | `biwiki/fetch.py`: `CATEGORIES`, `TOPIC_TITLES`, `TOPIC_CATEGORIES`, `TOPIC_ROOT` with `TOPIC_SKIP_CATEGORY` / `TOPIC_SKIP_TITLE` (takes effect for existing pages only after a walk, which runs weekly: once pushed, start one with `gh workflow run sync.yml -R a3ref/data -f walk=true`; the site follows within the hour); the incremental sync is `fetch.sync_recent` |
+| which pages are mirrored | `biwiki/fetch.py`: `CATEGORIES`, `TOPIC_TITLES`, `TOPIC_CATEGORIES`, `TOPIC_ROOT` with `TOPIC_SKIP_CATEGORY` / `TOPIC_SKIP_TITLE` (takes effect for existing pages only after a walk, which runs weekly: once pushed, ask the maintainer to start one with the local sync task's `-Walk`; the site follows within the hour); the incremental sync is `fetch.sync_recent` |
 | topic groups | `biwiki/render.py`: `TOPIC_GROUPS`, `topic_group` |
 | what a command or function record leaves out in JSON (empty values, derivable fields, `games` map, `branch` list) | `biwiki/jsonrecord.py` (`compact`) |
 | JSON format documentation | `biwiki/schema.json` (copied to `out/` and the data clone) and "JSON record" in README.md |
 | parser health report, GitHub issue | `biwiki/report.py`, baseline `known-problems.json` |
 | change feed | `biwiki/feed.py` |
-| deployment, schedule, watchdog | `.github/workflows/site.yml`; the data sync is `.github/workflows/sync.yml` in a3ref/data |
+| deployment, schedule, watchdog | `.github/workflows/site.yml`; the data sync is `.github/workflows/sync.yml` in a3ref/data, but GitHub-hosted runners have not passed the wiki's Cloudflare challenge since 2026-12-18, so the same steps run twice a day as a scheduled task on the maintainer's machine, which sets a `local-sync` commit status on a3ref/data that the watchdog reads |
 | IndexNow (key, key file, which pages are sent) | `biwiki/indexnow.py`; the key file is written by `render.build`, the call is in `site.yml` |
 | per-page preview images (Open Graph / Twitter) | drawing: `biwiki/ogimage.py` (`draw`; bump `VERSION` when it changes); written by `render.build` via `OgImages`; the meta tags and JSON-LD `image`: `site.py` (`Site._image`, `_head`, `_article_ld`) |
 | icons, site-wide preview image (`assets/og.png`) | `scripts/make_brand_assets.py` (run by hand, commit the output) |
